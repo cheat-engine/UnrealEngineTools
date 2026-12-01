@@ -242,6 +242,18 @@ function unregisterUEngineStructureLookupCallbacks()
 end
 
 function registerUEngineStructureLookupCallbacks()
+  if type(CheckUEAPIPreflight)~='function' then
+    local err='UEInfoScanner.LUA is not loaded, so CheckUEAPIPreflight is missing. Load UEInfoScanner.LUA first.'
+    messageDialog(err,mtError,mbOK)
+    return nil,err
+  end
+
+  local okAPI,apiErr=CheckUEAPIPreflight{'registerStructureDissectOverride2','getElementByOffsetExact','DoNotAutoExpand'}
+  if not okAPI then
+    messageDialog(apiErr, mtError, mbOK)
+    return nil,apiErr
+  end
+
   --register a structure dissect that gets the base address and dissects it
   unregisterUEngineStructureLookupCallbacks() --get rid of them first
 

@@ -1,5 +1,46 @@
 --UEInfoScanner and UEInfoStructureDissect are licensed under the MIT License by Eric Heijnen / Cheat Engine
 --https://github.com/cheat-engine/UnrealEngineTools
+--Pre-flight: probe once which recent Cheat Engine APIs this build lacks (a CE build can't change mid-session),
+--then report the exact names a caller needs instead of letting a nil call fail further down
+local missingCEAPIs
+function CheckUEAPIPreflight(needed)
+  if missingCEAPIs==nil then
+    missingCEAPIs={}
+    if type(registerStructureDissectOverride2)~='function' then missingCEAPIs.registerStructureDissectOverride2=true end
+    if type(enumSectionsOfModule)~='function' then missingCEAPIs.enumSectionsOfModule=true end
+
+    --the other two are members of a structure object, so test them on a throwaway structure
+    local ok,s=pcall(createStructure,'UE API pre-flight check')
+    if ok and s then
+      local okm,getter=pcall(function() return s.getElementByOffsetExact end)
+      if not okm or type(getter)~='function' then missingCEAPIs.getElementByOffsetExact=true end
+
+      local oke,e=pcall(s.addElement,s)
+      if not oke or not e or not pcall(function() e.DoNotAutoExpand=true end) then missingCEAPIs.DoNotAutoExpand=true end
+
+      pcall(s.destroy,s)
+    else
+      missingCEAPIs.getElementByOffsetExact=true
+      missingCEAPIs.DoNotAutoExpand=true
+    end
+  end
+
+  local missing={}
+  for i=1,#needed do
+    if missingCEAPIs[needed[i]] then table.insert(missing,needed[i]) end
+  end
+  if #missing>0 then
+    return false,'This Cheat Engine build is missing: '..table.concat(missing,', ')..'. Update Cheat Engine to the latest build and reload the script.'
+  end
+  return true
+end
+
+--the scanner itself only needs enumSectionsOfModule: report that now, on the main thread, instead of mid-scan
+local ueAPIOk,ueAPIError=CheckUEAPIPreflight{'enumSectionsOfModule'}
+if not ueAPIOk then
+  print(ueAPIError)
+  messageDialog(ueAPIError, mtError, mbOK)
+end
 
 local debugUEInfoScanner=false
 
@@ -1829,6 +1870,12 @@ function UEInfoScanner(t)
   log('UEInfoScanner start');
 
   if process==nil then return false,'No process selected' end
+  local okAPI,apiErr=CheckUEAPIPreflight{'enumSectionsOfModule'}
+  if not okAPI then
+    log(apiErr)
+    return nil,apiErr
+  end
+
 
   local versionid
   --get the md5 from the first bytes of the file. That's enough to see if anything changed (pe crc field)
