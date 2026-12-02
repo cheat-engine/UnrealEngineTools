@@ -242,6 +242,20 @@ function unregisterUEngineStructureLookupCallbacks()
 end
 
 function registerUEngineStructureLookupCallbacks()
+  --the needs lists live in UEInfoScanner.LUA, so this guard and the self-test cannot disagree
+  local needs=UEAPIPreflightNeeds
+  if type(CheckUEAPIPreflight)~='function' or type(needs)~='table' or type(needs.dissect)~='table' then
+    local err='UEInfoScanner.LUA is not loaded, so CheckUEAPIPreflight is missing. Load UEInfoScanner.LUA first.'
+    messageDialog(err,mtError,mbOK)
+    return nil,err
+  end
+
+  local okAPI,apiErr=CheckUEAPIPreflight(needs.dissect)
+  if not okAPI then
+    messageDialog(apiErr, mtError, mbOK)
+    return nil,apiErr
+  end
+
   --register a structure dissect that gets the base address and dissects it
   unregisterUEngineStructureLookupCallbacks() --get rid of them first
 

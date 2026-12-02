@@ -1,5 +1,94 @@
 --UEInfoScanner and UEInfoStructureDissect are licensed under the MIT License by Eric Heijnen / Cheat Engine
 --https://github.com/cheat-engine/UnrealEngineTools
+--Pre-flight: probe once which recent Cheat Engine APIs this build lacks (a CE build can't change mid-session),
+--then report the exact names a caller needs instead of letting a nil call fail further down
+
+--The APIs each script needs, in one place: both guards, the load-time dialog and UEAPIPreflightSelfTest.LUA
+--read this table, so a requirement added in one place cannot leave the others behind. The self-test takes it
+--from the loaded scanner, which is why it asks for UEInfoScanner.LUA to be loaded first
+UEAPIPreflightNeeds={
+  scanner={'enumSectionsOfModule'},
+  dissect={'registerStructureDissectOverride2','getElementByOffsetExact'},
+}
+
+--DoNotAutoExpand is deliberately not in the list. It is a property, and Cheat Engine stores any property
+--name an element is given, so no measured build can confirm it: the probe would answer 'unknown', which never
+--blocks a script. UEInfoStructureDissect.LUA still writes it best-effort where it builds elements, and the
+--self-test says so in one line rather than reporting it as a requirement
+
+local ceAPIStatus
+local function probeCEAPIs()
+  local status={}
+
+  --globals answer for themselves: nil or a value that is not a function is a positive absence
+  status.registerStructureDissectOverride2=type(registerStructureDissectOverride2)=='function' and 'present' or 'missing'
+  status.enumSectionsOfModule=type(enumSectionsOfModule)=='function' and 'present' or 'missing'
+
+  --getElementByOffsetExact is a member of a structure object and DoNotAutoExpand a property, so both are
+  --tested on a throwaway structure; only the member is required. A structure that will not build, or an error
+  --that does not name the member, leaves them unknown: only a positive answer may stop a script from running
+  local ok,s=pcall(createStructure,'UE API pre-flight check')
+  if not ok or not s then
+    status.getElementByOffsetExact='unknown'
+    status.DoNotAutoExpand='unknown'
+    return status
+  end
+
+  local okMember,getter=pcall(function() return s.getElementByOffsetExact end)
+  if okMember then
+    status.getElementByOffsetExact=type(getter)=='function' and 'present' or 'missing'
+  else
+    --the object naming the member in its error is it saying the member is not there
+    status.getElementByOffsetExact=tostring(getter):find('getElementByOffsetExact',1,true) and 'missing' or 'unknown'
+  end
+
+  local okAdd,e=pcall(function() return s.addElement() end)
+  if not okAdd or not e then
+    status.DoNotAutoExpand='unknown'
+  else
+    --Cheat Engine stores any property name an element is given and reads it back, so a write that succeeds
+    --proves nothing on its own: offer it a name that cannot exist first. If that is accepted as well, the
+    --write cannot answer for this build and the property stays unknown
+    local okBogus=pcall(function() e.UEAPIPreflightUnknownProperty=true end)
+    local okProperty,err=pcall(function() e.DoNotAutoExpand=true end)
+    if okProperty then
+      status.DoNotAutoExpand=okBogus and 'unknown' or 'present'
+    else
+      status.DoNotAutoExpand=tostring(err):find('DoNotAutoExpand',1,true) and 'missing' or 'unknown'
+    end
+  end
+
+  pcall(function() s.destroy() end)
+  return status
+end
+
+--'present', 'missing' or 'unknown', probed once per load: a CE build cannot change mid-session.
+--The second value says whether the probe has a row for the name at all. A caller that reports on the lists
+--needs it: a name in UEAPIPreflightNeeds with no probe would read 'unknown' forever and never block
+function CheckUEAPIStatus(name)
+  if ceAPIStatus==nil then ceAPIStatus=probeCEAPIs() end
+  local state=ceAPIStatus[name]
+  if state==nil then return 'unknown',false end
+  return state,true
+end
+
+function CheckUEAPIPreflight(needed)
+  local missing={}
+  for i=1,#needed do
+    if CheckUEAPIStatus(needed[i])=='missing' then table.insert(missing,needed[i]) end
+  end
+  if #missing>0 then
+    return false,'This Cheat Engine build is missing: '..table.concat(missing,', ')..'. Update Cheat Engine to the latest build and reload the script.'
+  end
+  return true
+end
+
+--the scanner itself only needs enumSectionsOfModule: report that now, on the main thread, instead of mid-scan
+local ueAPIOk,ueAPIError=CheckUEAPIPreflight(UEAPIPreflightNeeds.scanner)
+if not ueAPIOk then
+  print(ueAPIError)
+  messageDialog(ueAPIError, mtError, mbOK)
+end
 
 local debugUEInfoScanner=false
 
@@ -1829,6 +1918,12 @@ function UEInfoScanner(t)
   log('UEInfoScanner start');
 
   if process==nil then return false,'No process selected' end
+  local okAPI,apiErr=CheckUEAPIPreflight(UEAPIPreflightNeeds.scanner)
+  if not okAPI then
+    log(apiErr)
+    return nil,apiErr
+  end
+
 
   local versionid
   --get the md5 from the first bytes of the file. That's enough to see if anything changed (pe crc field)
