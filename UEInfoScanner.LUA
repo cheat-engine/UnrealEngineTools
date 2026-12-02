@@ -4,8 +4,8 @@
 --then report the exact names a caller needs instead of letting a nil call fail further down
 
 --The APIs each script needs, in one place: both guards, the load-time dialog and UEAPIPreflightSelfTest.LUA
---read this table, so a requirement added in one place cannot leave the others behind. Keep it literal-only
---(plain tables of strings): the self-test reads it out of this file with a pattern match, never by running it
+--read this table, so a requirement added in one place cannot leave the others behind. The self-test takes it
+--from the loaded scanner, which is why it asks for UEInfoScanner.LUA to be loaded first
 UEAPIPreflightNeeds={
   scanner={'enumSectionsOfModule'},
   dissect={'registerStructureDissectOverride2','getElementByOffsetExact','DoNotAutoExpand'},
