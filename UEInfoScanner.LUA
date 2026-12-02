@@ -2,6 +2,15 @@
 --https://github.com/cheat-engine/UnrealEngineTools
 --Pre-flight: probe once which recent Cheat Engine APIs this build lacks (a CE build can't change mid-session),
 --then report the exact names a caller needs instead of letting a nil call fail further down
+
+--The APIs each script needs, in one place: both guards, the load-time dialog and UEAPIPreflightSelfTest.LUA
+--read this table, so a requirement added in one place cannot leave the others behind. Keep it literal-only
+--(plain tables of strings): the self-test reads it out of this file with a pattern match, never by running it
+UEAPIPreflightNeeds={
+  scanner={'enumSectionsOfModule'},
+  dissect={'registerStructureDissectOverride2','getElementByOffsetExact','DoNotAutoExpand'},
+}
+
 local missingCEAPIs
 function CheckUEAPIPreflight(needed)
   if missingCEAPIs==nil then
@@ -36,7 +45,7 @@ function CheckUEAPIPreflight(needed)
 end
 
 --the scanner itself only needs enumSectionsOfModule: report that now, on the main thread, instead of mid-scan
-local ueAPIOk,ueAPIError=CheckUEAPIPreflight{'enumSectionsOfModule'}
+local ueAPIOk,ueAPIError=CheckUEAPIPreflight(UEAPIPreflightNeeds.scanner)
 if not ueAPIOk then
   print(ueAPIError)
   messageDialog(ueAPIError, mtError, mbOK)
@@ -1870,7 +1879,7 @@ function UEInfoScanner(t)
   log('UEInfoScanner start');
 
   if process==nil then return false,'No process selected' end
-  local okAPI,apiErr=CheckUEAPIPreflight{'enumSectionsOfModule'}
+  local okAPI,apiErr=CheckUEAPIPreflight(UEAPIPreflightNeeds.scanner)
   if not okAPI then
     log(apiErr)
     return nil,apiErr
