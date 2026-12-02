@@ -62,10 +62,14 @@ local function probeCEAPIs()
   return status
 end
 
---'present', 'missing' or 'unknown', probed once per load: a CE build cannot change mid-session
+--'present', 'missing' or 'unknown', probed once per load: a CE build cannot change mid-session.
+--The second value says whether the probe has a row for the name at all. A caller that reports on the lists
+--needs it: a name in UEAPIPreflightNeeds with no probe would read 'unknown' forever and never block
 function CheckUEAPIStatus(name)
   if ceAPIStatus==nil then ceAPIStatus=probeCEAPIs() end
-  return ceAPIStatus[name] or 'unknown'
+  local state=ceAPIStatus[name]
+  if state==nil then return 'unknown',false end
+  return state,true
 end
 
 function CheckUEAPIPreflight(needed)
