@@ -41,9 +41,13 @@ local function probeCEAPIs()
   if not okAdd or not e then
     status.DoNotAutoExpand='unknown'
   else
+    --Cheat Engine stores any property name an element is given and reads it back, so a write that succeeds
+    --proves nothing on its own: offer it a name that cannot exist first. If that is accepted as well, the
+    --write cannot answer for this build and the property stays unknown
+    local okBogus=pcall(function() e.UEAPIPreflightUnknownProperty=true end)
     local okProperty,err=pcall(function() e.DoNotAutoExpand=true end)
     if okProperty then
-      status.DoNotAutoExpand='present'
+      status.DoNotAutoExpand=okBogus and 'unknown' or 'present'
     else
       status.DoNotAutoExpand=tostring(err):find('DoNotAutoExpand',1,true) and 'missing' or 'unknown'
     end
