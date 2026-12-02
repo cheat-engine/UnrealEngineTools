@@ -11,44 +11,63 @@ UEAPIPreflightNeeds={
   dissect={'registerStructureDissectOverride2','getElementByOffsetExact','DoNotAutoExpand'},
 }
 
-local missingCEAPIs
-function CheckUEAPIPreflight(needed)
-  if missingCEAPIs==nil then
-    missingCEAPIs={}
-    if type(registerStructureDissectOverride2)~='function' then missingCEAPIs.registerStructureDissectOverride2=true end
-    if type(enumSectionsOfModule)~='function' then missingCEAPIs.enumSectionsOfModule=true end
+local ceAPIStatus
+local function probeCEAPIs()
+  local status={}
 
-    --the other two are members of a structure object, so test them on a throwaway structure
-    local ok,s=pcall(createStructure,'UE API pre-flight check')
-    if ok and s then
-      local okm,getter=pcall(function() return s.getElementByOffsetExact end)
-      if not okm or type(getter)~='function' then missingCEAPIs.getElementByOffsetExact=true end
+  --globals answer for themselves: nil or a value that is not a function is a positive absence
+  status.registerStructureDissectOverride2=type(registerStructureDissectOverride2)=='function' and 'present' or 'missing'
+  status.enumSectionsOfModule=type(enumSectionsOfModule)=='function' and 'present' or 'missing'
 
-      local oke,e=pcall(s.addElement,s)
-      if not oke or not e or not pcall(function() e.DoNotAutoExpand=true end) then missingCEAPIs.DoNotAutoExpand=true end
+  --the other two are members of a structure object, so they are tested on a throwaway structure. A
+  --structure that will not build, or an error that does not name the member, leaves them unknown: only a
+  --positive answer may stop a script from running
+  local ok,s=pcall(createStructure,'UE API pre-flight check')
+  if not ok or not s then
+    status.getElementByOffsetExact='unknown'
+    status.DoNotAutoExpand='unknown'
+    return status
+  end
 
-      pcall(s.destroy,s)
+  local okMember,getter=pcall(function() return s.getElementByOffsetExact end)
+  if okMember then
+    status.getElementByOffsetExact=type(getter)=='function' and 'present' or 'missing'
+  else
+    --the object naming the member in its error is it saying the member is not there
+    status.getElementByOffsetExact=tostring(getter):find('getElementByOffsetExact',1,true) and 'missing' or 'unknown'
+  end
+
+  local okAdd,e=pcall(function() return s.addElement() end)
+  if not okAdd or not e then
+    status.DoNotAutoExpand='unknown'
+  else
+    local okProperty,err=pcall(function() e.DoNotAutoExpand=true end)
+    if okProperty then
+      status.DoNotAutoExpand='present'
     else
-      missingCEAPIs.getElementByOffsetExact=true
-      missingCEAPIs.DoNotAutoExpand=true
+      status.DoNotAutoExpand=tostring(err):find('DoNotAutoExpand',1,true) and 'missing' or 'unknown'
     end
   end
 
+  pcall(function() s.destroy() end)
+  return status
+end
+
+--'present', 'missing' or 'unknown', probed once per load: a CE build cannot change mid-session
+function CheckUEAPIStatus(name)
+  if ceAPIStatus==nil then ceAPIStatus=probeCEAPIs() end
+  return ceAPIStatus[name] or 'unknown'
+end
+
+function CheckUEAPIPreflight(needed)
   local missing={}
   for i=1,#needed do
-    if missingCEAPIs[needed[i]] then table.insert(missing,needed[i]) end
+    if CheckUEAPIStatus(needed[i])=='missing' then table.insert(missing,needed[i]) end
   end
   if #missing>0 then
     return false,'This Cheat Engine build is missing: '..table.concat(missing,', ')..'. Update Cheat Engine to the latest build and reload the script.'
   end
   return true
-end
-
---the scanner itself only needs enumSectionsOfModule: report that now, on the main thread, instead of mid-scan
-local ueAPIOk,ueAPIError=CheckUEAPIPreflight(UEAPIPreflightNeeds.scanner)
-if not ueAPIOk then
-  print(ueAPIError)
-  messageDialog(ueAPIError, mtError, mbOK)
 end
 
 local debugUEInfoScanner=false
