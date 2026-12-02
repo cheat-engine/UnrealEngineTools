@@ -70,6 +70,13 @@ function CheckUEAPIPreflight(needed)
   return true
 end
 
+--the scanner itself only needs enumSectionsOfModule: report that now, on the main thread, instead of mid-scan
+local ueAPIOk,ueAPIError=CheckUEAPIPreflight(UEAPIPreflightNeeds.scanner)
+if not ueAPIOk then
+  print(ueAPIError)
+  messageDialog(ueAPIError, mtError, mbOK)
+end
+
 local debugUEInfoScanner=false
 
 local function log(str)
