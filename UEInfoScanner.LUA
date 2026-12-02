@@ -8,8 +8,13 @@
 --from the loaded scanner, which is why it asks for UEInfoScanner.LUA to be loaded first
 UEAPIPreflightNeeds={
   scanner={'enumSectionsOfModule'},
-  dissect={'registerStructureDissectOverride2','getElementByOffsetExact','DoNotAutoExpand'},
+  dissect={'registerStructureDissectOverride2','getElementByOffsetExact'},
 }
+
+--DoNotAutoExpand is deliberately not in the list. It is a property, and Cheat Engine stores any property
+--name an element is given, so no measured build can confirm it: the probe would answer 'unknown', which never
+--blocks a script. UEInfoStructureDissect.LUA still writes it best-effort where it builds elements, and the
+--self-test says so in one line rather than reporting it as a requirement
 
 local ceAPIStatus
 local function probeCEAPIs()
@@ -19,9 +24,9 @@ local function probeCEAPIs()
   status.registerStructureDissectOverride2=type(registerStructureDissectOverride2)=='function' and 'present' or 'missing'
   status.enumSectionsOfModule=type(enumSectionsOfModule)=='function' and 'present' or 'missing'
 
-  --the other two are members of a structure object, so they are tested on a throwaway structure. A
-  --structure that will not build, or an error that does not name the member, leaves them unknown: only a
-  --positive answer may stop a script from running
+  --getElementByOffsetExact is a member of a structure object and DoNotAutoExpand a property, so both are
+  --tested on a throwaway structure; only the member is required. A structure that will not build, or an error
+  --that does not name the member, leaves them unknown: only a positive answer may stop a script from running
   local ok,s=pcall(createStructure,'UE API pre-flight check')
   if not ok or not s then
     status.getElementByOffsetExact='unknown'
